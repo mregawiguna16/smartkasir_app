@@ -156,8 +156,8 @@ class _SplashScreenPageState extends State<SplashScreenPage> {
             const SizedBox(height: 40), // Jarak pemisah ke footer
             // Komponen/Widget Text: Catatan modul versi praktikum
             Text(
-              'Versi 1.0.0 — Modul Pertemuan 14',
-              style: TextStyle(fontSize: 11, color: Colors.purple.shade200),
+              'Versi 1.0.0 — Modul Pertemuan 15',
+              style: TextStyle(fontSize: 11, color: const Color.fromARGB(255, 255, 255, 255)),
             ),
           ],
         ),

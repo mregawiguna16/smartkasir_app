@@ -1,12 +1,13 @@
-// Mengimpor antarmuka Material Design utama Flutter
+// Mengimpor pustaka antarmuka Material Design utama Flutter
+import 'dart:convert';
 import 'package:flutter/material.dart';
-// Mengimpor pustaka pemformat angka dan mata uang
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
+import 'package:image_picker/image_picker.dart';
 
 // Mengimpor model data dan database helper
-import '../helpers/database_helper.dart';
 import '../models/produk.dart';
+import '../helpers/database_helper.dart';
+import '../helpers/thermal_receipt_helper.dart';
 
 // Halaman formulir kasir dwifungsi: Tambah Produk Baru ATAU Edit Produk
 class FormProdukPage extends StatefulWidget {
@@ -33,23 +34,15 @@ class _FormProdukPageState extends State<FormProdukPage> {
 
   // Variabel kategori terpilih
   String _kategoriTerpilih = 'Makanan';
-  final List<String> _kategoriList = [
-    'Makanan',
-    'Minuman',
-    'Snack',
-    'Dessert',
-    'Lainnya',
-  ];
+  final List<String> _kategoriList = ['Makanan', 'Minuman', 'Snack', 'Lainnya'];
+
+  // [BARU MINGGU 15]: Instance ImagePicker & state foto produk (Base64 Data URI / URL)
+  final ImagePicker _imagePicker = ImagePicker();
+  String _gambarUrl =
+      'https://images.unsplash.com/photo-1541167760496-1628856ab772?w=500';
 
   // Status proses simpan
   bool _sedangMenyimpan = false;
-
-  // Format rupiah tampilan (Digunakan untuk helperText secara reaktif)
-  final _currencyFormat = NumberFormat.currency(
-    locale: 'id_ID',
-    symbol: 'Rp ',
-    decimalDigits: 0,
-  );
 
   // KONTROL PERCABANGAN: Cek apakah halaman berada dalam Mode Edit
   bool get _isEditMode => widget.produk != null;
@@ -69,10 +62,45 @@ class _FormProdukPageState extends State<FormProdukPage> {
       _hargaJualController.text = p.hargaJual.toInt().toString();
       _stokController.text = p.stok.toString();
       _diskonController.text = p.diskonPersen.toString();
+      _gambarUrl = p.gambarUrl;
     } else {
       // Jika mode Tambah Baru, hasilkan kode otomatis kasir
       _kodeController.text =
           'PRD-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+    }
+  }
+
+  // [BARU MINGGU 15]: Mengambil foto produk dari Kamera atau Galeri (Unit SKKNI J.612000.023.01)
+  Future<void> _ambilFotoProduk(ImageSource source) async {
+    try {
+      final XFile? pickedFile = await _imagePicker.pickImage(
+        source: source,
+        maxWidth: 480,
+        maxHeight: 480,
+        imageQuality: 75,
+      );
+      if (pickedFile == null) return;
+      final bytes = await pickedFile.readAsBytes();
+      final b64Str = base64Encode(bytes);
+      setState(() {
+        _gambarUrl = 'data:image/jpeg;base64,$b64Str';
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Foto produk berhasil diambil dan dikompresi!'),
+          backgroundColor: Color(0xFF1E3A8A),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal mengambil foto: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
 
@@ -92,9 +120,7 @@ class _FormProdukPageState extends State<FormProdukPage> {
   void _simpanKeDatabase() async {
     // Validasi form: Periksa apakah seluruh input valid
     if (!_formKey.currentState!.validate()) return;
-
     setState(() => _sedangMenyimpan = true);
-
     try {
       final double beli = double.parse(_hargaBeliController.text.trim());
       final double jual = double.parse(_hargaJualController.text.trim());
@@ -103,18 +129,14 @@ class _FormProdukPageState extends State<FormProdukPage> {
 
       // Konstruksi objek Produk
       final produkData = Produk(
-        id: _isEditMode
-            ? widget.produk!.id
-            : null, // Pertahankan ID asli jika edit
+        id: _isEditMode ? widget.produk!.id : null,
         kodeProduk: _kodeController.text.trim(),
         nama: _namaController.text.trim(),
         kategori: _kategoriTerpilih,
         hargaBeli: beli,
         hargaJual: jual,
         stok: stok,
-        gambarUrl: _isEditMode
-            ? widget.produk!.gambarUrl
-            : 'https://images.unsplash.com/photo-1541167760496-1628856ab772?w=500',
+        gambarUrl: _gambarUrl,
         diskonPersen: diskon,
       );
 
@@ -128,7 +150,6 @@ class _FormProdukPageState extends State<FormProdukPage> {
       }
 
       if (!mounted) return;
-
       // Beri notifikasi sukses SnackBar kepada kasir
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -137,11 +158,10 @@ class _FormProdukPageState extends State<FormProdukPage> {
                 ? 'Data produk "${produkData.nama}" berhasil diperbarui!'
                 : 'Produk "${produkData.nama}" berhasil disimpan ke SQLite!',
           ),
-          backgroundColor: const Color(0xFF3A1C71), // Russian Violet
+          backgroundColor: const Color(0xFF1E3A8A),
           behavior: SnackBarBehavior.floating,
         ),
       );
-
       // Kembali ke Dashboard dengan sinyal refresh true
       Navigator.pop(context, true);
     } catch (e) {
@@ -163,7 +183,7 @@ class _FormProdukPageState extends State<FormProdukPage> {
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         title: Text(_isEditMode ? 'Edit Data Produk' : 'Tambah Produk Baru'),
-        backgroundColor: const Color(0xFF3A1C71), // Russian Violet
+        backgroundColor: const Color(0xFF1E3A8A),
         foregroundColor: Colors.white,
         elevation: 0,
       ),
@@ -178,15 +198,15 @@ class _FormProdukPageState extends State<FormProdukPage> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF3E8FF),
+                  color: const Color(0xFFEFF6FF),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFD8B4FE)),
+                  border: Border.all(color: const Color(0xFFBFDBFE)),
                 ),
                 child: Row(
                   children: [
                     Icon(
                       _isEditMode ? Icons.edit_note : Icons.playlist_add_check,
-                      color: const Color(0xFF3A1C71),
+                      color: const Color(0xFF1E3A8A),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -196,7 +216,7 @@ class _FormProdukPageState extends State<FormProdukPage> {
                             : 'Pastikan harga jual kasir lebih besar dari harga beli modal toko.',
                         style: const TextStyle(
                           fontSize: 13,
-                          color: Color(0xFF3A1C71),
+                          color: Color(0xFF1E3A8A),
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -204,12 +224,91 @@ class _FormProdukPageState extends State<FormProdukPage> {
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
-
+              const SizedBox(height: 16),
+              // [BARU MINGGU 15]: KARTU PREVIEW & PENGAMBILAN FOTO PRODUK (KAMERA & GALERI)
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(
+                          Icons.camera_alt_outlined,
+                          size: 18,
+                          color: Color(0xFF1E3A8A),
+                        ),
+                        SizedBox(width: 8),
+                        Text(
+                          'Foto Visual Produk (Kamera / Galeri)',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: Color(0xFF1E3A8A),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: ThermalReceiptHelper.buildProductImage(
+                        _gambarUrl,
+                        height: 145,
+                        width: double.infinity,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            icon: const Icon(Icons.photo_camera, size: 18),
+                            label: const Text(
+                              'Kamera',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF1E3A8A),
+                              side: const BorderSide(color: Color(0xFF1E3A8A)),
+                            ),
+                            onPressed: () => _ambilFotoProduk(ImageSource.camera),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            icon: const Icon(
+                              Icons.photo_library_outlined,
+                              size: 18,
+                            ),
+                            label: const Text(
+                              'Galeri Foto',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF1E3A8A),
+                              foregroundColor: Colors.white,
+                            ),
+                            onPressed: () =>
+                                _ambilFotoProduk(ImageSource.gallery),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
               // 1. INPUT KODE PRODUK / SKU
               TextFormField(
                 controller: _kodeController,
-                readOnly: _isEditMode, // Kode produk terkunci pada mode edit
+                readOnly: _isEditMode,
                 decoration: InputDecoration(
                   labelText: 'Kode SKU Produk',
                   prefixIcon: const Icon(Icons.qr_code),
@@ -217,14 +316,14 @@ class _FormProdukPageState extends State<FormProdukPage> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   filled: true,
-                  fillColor: _isEditMode ? Colors.grey.shade100 : Colors.white,
+                  fillColor:
+                      _isEditMode ? Colors.grey.shade100 : Colors.white,
                 ),
                 validator: (val) => val == null || val.trim().isEmpty
                     ? 'Kode wajib diisi'
                     : null,
               ),
               const SizedBox(height: 16),
-
               // 2. INPUT NAMA BARANG
               TextFormField(
                 controller: _namaController,
@@ -242,10 +341,9 @@ class _FormProdukPageState extends State<FormProdukPage> {
                     : null,
               ),
               const SizedBox(height: 16),
-
               // 3. DROPDOWN KATEGORI PRODUK
               DropdownButtonFormField<String>(
-                value: _kategoriTerpilih,
+                initialValue: _kategoriTerpilih,
                 decoration: InputDecoration(
                   labelText: 'Kelompok Kategori',
                   prefixIcon: const Icon(Icons.category_outlined),
@@ -263,8 +361,7 @@ class _FormProdukPageState extends State<FormProdukPage> {
                 },
               ),
               const SizedBox(height: 16),
-
-              // 4. BARIS INPUT HARGA BELI & HARGA JUAL (2 KOLOM MEMAKAI FORMAT RUPIAH)
+              // 4. BARIS INPUT HARGA BELI & HARGA JUAL (2 KOLOM)
               Row(
                 children: [
                   Expanded(
@@ -272,17 +369,8 @@ class _FormProdukPageState extends State<FormProdukPage> {
                       controller: _hargaBeliController,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      onChanged: (val) => setState(() {}),
                       decoration: InputDecoration(
                         labelText: 'Harga Modal (Rp)',
-                        helperText:
-                            _hargaBeliController.text.isNotEmpty &&
-                                double.tryParse(_hargaBeliController.text) !=
-                                    null
-                            ? _currencyFormat.format(
-                                double.parse(_hargaBeliController.text),
-                              )
-                            : 'Contoh: Rp 10.000',
                         prefixIcon: const Icon(Icons.monetization_on_outlined),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
@@ -306,17 +394,8 @@ class _FormProdukPageState extends State<FormProdukPage> {
                       controller: _hargaJualController,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      onChanged: (val) => setState(() {}),
                       decoration: InputDecoration(
                         labelText: 'Harga Jual (Rp)',
-                        helperText:
-                            _hargaJualController.text.isNotEmpty &&
-                                double.tryParse(_hargaJualController.text) !=
-                                    null
-                            ? _currencyFormat.format(
-                                double.parse(_hargaJualController.text),
-                              )
-                            : 'Contoh: Rp 18.000',
                         prefixIcon: const Icon(Icons.price_check),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
@@ -338,7 +417,6 @@ class _FormProdukPageState extends State<FormProdukPage> {
                 ],
               ),
               const SizedBox(height: 16),
-
               // 5. BARIS STOK FISIK & PROMO DISKON (2 KOLOM)
               Row(
                 children: [
@@ -378,7 +456,7 @@ class _FormProdukPageState extends State<FormProdukPage> {
                       ),
                       validator: (val) {
                         final d = int.tryParse(val ?? '0') ?? 0;
-                        if (d < 0 || d > 50) return 'Diskon maksinal 50%';
+                        if (d < 0 || d > 100) return '0 - 100%';
                         return null;
                       },
                     ),
@@ -386,7 +464,6 @@ class _FormProdukPageState extends State<FormProdukPage> {
                 ],
               ),
               const SizedBox(height: 30),
-
               // TOMBOL AKSI EKSEKUSI DATABASE
               SizedBox(
                 width: double.infinity,
@@ -394,7 +471,7 @@ class _FormProdukPageState extends State<FormProdukPage> {
                 child: ElevatedButton.icon(
                   onPressed: _sedangMenyimpan ? null : _simpanKeDatabase,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF3A1C71), // Russian Violet
+                    backgroundColor: const Color(0xFF1E3A8A),
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
